@@ -82,6 +82,7 @@ model Tenant {
   notificationPrefs   NotificationPreference[]
   smartInsights       SmartInsight[]
   riskAssessments     RiskAssessment[]
+  backups             TenantBackup[]
 
   @@map("tenants")
 }
@@ -1047,4 +1048,43 @@ model RiskAssessment {
   @@index([tenantId, subjectType, subjectId])
   @@index([tenantId, computedAt])
   @@map("risk_assessments")
+}
+
+// =========================================================================
+// BACKUP & DISASTER RECOVERY
+// =========================================================================
+
+enum BackupStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum BackupTrigger {
+  MANUAL
+  SCHEDULED
+}
+
+// A point-in-time JSON export of a tenant's HR/payroll data, stored outside
+// the primary database (Vercel Blob in production, local disk in dev) so
+// restoring from a backup never depends on the database that might be the
+// thing that needs restoring. See BackupsService for the restore path.
+model TenantBackup {
+  id          String         @id @default(uuid())
+  tenantId    String
+  status      BackupStatus   @default(PENDING)
+  trigger     BackupTrigger  @default(MANUAL)
+  key         String?        @unique // relative storage path (local disk mode only)
+  blobUrl     String? // public Vercel Blob URL (production mode only)
+  sizeBytes   Int?
+  tableCounts Json?
+  error       String?
+  createdById String?
+  createdAt   DateTime       @default(now())
+  completedAt DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@map("tenant_backups")
 }

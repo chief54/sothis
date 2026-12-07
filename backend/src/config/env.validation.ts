@@ -34,4 +34,12 @@ export const envValidationSchema = Joi.object({
 
   UPLOADS_DIR: Joi.string().default('uploads/employee-documents'),
   UPLOAD_MAX_FILE_SIZE_BYTES: Joi.number().default(10 * 1024 * 1024),
+
+  // Shared secret Vercel's own Cron Jobs send as `Authorization: Bearer <...>`
+  // to trigger the nightly backup run. Required only in production — see
+  // CronGuard, which fails closed (401) if this is unset.
+  CRON_SECRET: Joi.string().allow('').optional(),
+  // Vercel Blob read/write token. When unset, backups fall back to local
+  // disk (dev only) — see BackupsService.
+  BLOB_READ_WRITE_TOKEN: Joi.string().allow('').optional(),
 });

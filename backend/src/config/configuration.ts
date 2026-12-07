@@ -52,4 +52,13 @@ export default () => ({
       10,
     ),
   },
+
+  // Shared secret Vercel's own Cron Jobs send as `Authorization: Bearer
+  // <...>` to trigger the nightly backup run — see CronGuard.
+  cronSecret: process.env.CRON_SECRET ?? '',
+
+  storage: {
+    // Unset in local dev -> BackupsService falls back to local disk.
+    blobToken: process.env.BLOB_READ_WRITE_TOKEN ?? '',
+  },
 });
