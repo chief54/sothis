@@ -43,4 +43,17 @@ describe('SanitizePipe', () => {
     const out = pipe.transform({ age: 30, active: true, when: null }, meta) as any;
     expect(out).toEqual({ age: 30, active: true, when: null });
   });
+
+  it('does not touch custom-decorator params (@CurrentUser, @UploadedFile, etc.)', () => {
+    const customMeta = { type: 'custom' } as any;
+    const user = { userId: '1', roles: ['HR'] };
+    expect(pipe.transform(user, customMeta)).toBe(user);
+  });
+
+  it('never shreds a Buffer, even if it somehow reaches a body/query/param slot', () => {
+    const buf = Buffer.from('hello');
+    const out = pipe.transform(buf, meta);
+    expect(Buffer.isBuffer(out)).toBe(true);
+    expect((out as Buffer).toString()).toBe('hello');
+  });
 });

@@ -21,4 +21,20 @@ export const employeesApi = {
 
   update: (id: string, payload: UpdateEmployeeInput) =>
     apiClient.patch<EmployeeDetail>(`/employees/${id}`, payload).then((r) => r.data),
+
+  bulkImport: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return apiClient
+      .post<BulkImportResult>('/employees/bulk-import', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((r) => r.data);
+  },
 };
+
+export interface BulkImportResult {
+  imported: number;
+  failed: number;
+  results: Array<{ row: number; success: boolean; employeeId?: string; employeeCode?: string; error?: string }>;
+}

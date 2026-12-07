@@ -1,11 +1,22 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { EmployeeOwnedScopeRestriction } from '../rbac/scope.service';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { QueryEmployeesDto } from './dto/query-employees.dto';
+import { BulkImportRowDto } from './dto/bulk-import-row.dto';
+
+export interface BulkImportRowResult {
+  row: number;
+  success: boolean;
+  employeeId?: string;
+  employeeCode?: string;
+  error?: string;
+}
 
 /**
  * Re-exported for backwards compatibility with existing imports in this
@@ -165,6 +176,132 @@ export class EmployeesService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Imports many employee records from parsed CSV rows (header→value
+   * objects). Each row is validated and created independently — one bad
+   * row (missing field, unknown department, duplicate email) is reported
+   * and skipped rather than rolling back the whole file, so a 400-row
+   * import with 3 typos still lands the other 397.
+   */
+  async bulkImport(params: {
+    tenantId: string;
+    actorUserId: string;
+    rows: Record<string, string>[];
+  }): Promise<{ results: BulkImportRowResult[]; imported: number; failed: number }> {
+    const { tenantId, actorUserId, rows } = params;
+    const results: BulkImportRowResult[] = [];
+
+    const departments = await this.prisma.department.findMany({
+      where: { tenantId },
+      select: { id: true, name: true },
+    });
+    const positions = await this.prisma.position.findMany({
+      where: { tenantId },
+      select: { id: true, title: true },
+    });
+    const departmentByName = new Map(departments.map((d) => [d.name.trim().toLowerCase(), d.id]));
+    const positionByTitle = new Map(positions.map((p) => [p.title.trim().toLowerCase(), p.id]));
+
+    for (let i = 0; i < rows.length; i++) {
+      const rowNumber = i + 2; // +1 for the header row, +1 for 1-indexing
+      const raw = rows[i];
+
+      try {
+        const dto = plainToInstance(BulkImportRowDto, {
+          firstName: raw.firstName,
+          lastName: raw.lastName,
+          email: raw.email,
+          phone: raw.phone || undefined,
+          dateOfBirth: raw.dateOfBirth || undefined,
+          gender: raw.gender || undefined,
+          departmentName: raw.departmentName || raw.department || undefined,
+          positionTitle: raw.positionTitle || raw.position || undefined,
+          employmentType: raw.employmentType,
+          startDate: raw.startDate,
+        });
+        const errors = await validate(dto);
+        if (errors.length > 0) {
+          const message = errors
+            .map((e) => Object.values(e.constraints ?? {}).join('; '))
+            .join('; ');
+          results.push({ row: rowNumber, success: false, error: message });
+          continue;
+        }
+
+        let departmentId: string | undefined;
+        if (dto.departmentName) {
+          departmentId = departmentByName.get(dto.departmentName.trim().toLowerCase());
+          if (!departmentId) {
+            results.push({
+              row: rowNumber,
+              success: false,
+              error: `Unknown department "${dto.departmentName}"`,
+            });
+            continue;
+          }
+        }
+
+        let positionId: string | undefined;
+        if (dto.positionTitle) {
+          positionId = positionByTitle.get(dto.positionTitle.trim().toLowerCase());
+          if (!positionId) {
+            results.push({
+              row: rowNumber,
+              success: false,
+              error: `Unknown position "${dto.positionTitle}"`,
+            });
+            continue;
+          }
+        }
+
+        const employee = await this.create({
+          tenantId,
+          actorUserId,
+          dto: {
+            firstName: dto.firstName,
+            lastName: dto.lastName,
+            email: dto.email,
+            phone: dto.phone,
+            dateOfBirth: dto.dateOfBirth,
+            gender: dto.gender,
+            departmentId,
+            positionId,
+            employmentType: dto.employmentType,
+            startDate: dto.startDate,
+          },
+        });
+
+        results.push({
+          row: rowNumber,
+          success: true,
+          employeeId: employee.id,
+          employeeCode: employee.employeeCode,
+        });
+      } catch (error) {
+        const message =
+          error instanceof ConflictException
+            ? error.message
+            : error instanceof Error
+              ? error.message
+              : 'Unknown error';
+        results.push({ row: rowNumber, success: false, error: message });
+      }
+    }
+
+    const imported = results.filter((r) => r.success).length;
+
+    await this.audit.record({
+      tenantId,
+      actorUserId,
+      action: 'employee.bulk_imported',
+      resourceType: 'Employee',
+      resourceId: tenantId,
+      metadata: { imported, failed: results.length - imported, totalRows: rows.length },
+    });
+
+    return { results, imported, failed: results.length - imported };
   }
 
   async update(params: {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Search } from 'lucide-react';
+import { Plus, Search, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -15,6 +15,7 @@ import { canManageEmployees } from '@/lib/ui-permissions';
 import { EMPLOYMENT_STATUS_LABELS, EMPLOYMENT_STATUS_TONE, EMPLOYMENT_TYPE_LABELS } from '@/lib/org-labels';
 import type { EmployeeListItem, EmploymentStatus } from '@/types/org';
 import { EmployeeFormModal } from './EmployeeFormModal';
+import { BulkImportModal } from './BulkImportModal';
 
 const PAGE_SIZE = 20;
 
@@ -29,6 +30,7 @@ export function EmployeeDirectoryPage() {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
+  const [showImport, setShowImport] = useState(false);
 
   const { data: departments } = useQuery({ queryKey: ['departments'], queryFn: departmentsApi.list });
 
@@ -87,10 +89,16 @@ export function EmployeeDirectoryPage() {
           </p>
         </div>
         {canManage && (
-          <Button onClick={() => setShowCreate(true)}>
-            <Plus className="size-4" />
-            Add employee
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => setShowImport(true)}>
+              <Upload className="size-4" />
+              Import CSV
+            </Button>
+            <Button onClick={() => setShowCreate(true)}>
+              <Plus className="size-4" />
+              Add employee
+            </Button>
+          </div>
         )}
       </div>
 
@@ -163,6 +171,7 @@ export function EmployeeDirectoryPage() {
       </div>
 
       <EmployeeFormModal open={showCreate} onClose={() => setShowCreate(false)} />
+      <BulkImportModal open={showImport} onClose={() => setShowImport(false)} />
     </div>
   );
 }

@@ -34,7 +34,18 @@ const EXEMPT_KEYS = new Set([
 
 @Injectable()
 export class SanitizePipe implements PipeTransform {
-  transform(value: unknown, _metadata: ArgumentMetadata): unknown {
+  transform(value: unknown, metadata: ArgumentMetadata): unknown {
+    // Only the three decorators backed by real request data (@Body/@Query/
+    // @Param) carry attacker-controlled text. 'custom' covers every
+    // createParamDecorator-based param — @CurrentUser, @GrantedScope,
+    // @UploadedFile — which are either already-trusted (set by a guard/
+    // strategy after auth) or not a plain object at all (a Buffer, for an
+    // uploaded file): walking those recursively would be wrong at best,
+    // and for a multi-megabyte Buffer, would shred it into millions of
+    // numeric object keys instead of leaving it a Buffer.
+    if (metadata.type !== 'body' && metadata.type !== 'query' && metadata.type !== 'param') {
+      return value;
+    }
     return sanitize(value);
   }
 }
@@ -46,6 +57,9 @@ function sanitize(value: unknown, key?: string): unknown {
   }
   if (Array.isArray(value)) {
     return value.map((item) => sanitize(item, key));
+  }
+  if (Buffer.isBuffer(value)) {
+    return value;
   }
   if (value !== null && typeof value === 'object' && !(value instanceof Date)) {
     const out: Record<string, unknown> = {};
