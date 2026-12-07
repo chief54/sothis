@@ -61,6 +61,16 @@ export class SettingsController {
     });
   }
 
+  @Get('data-export')
+  @RequirePermissions(PERMISSIONS.SETTINGS_READ)
+  @ApiOperation({
+    summary:
+      'Download a complete, structured export of your own data (profile, pay, leave, attendance, documents)',
+  })
+  exportMyData(@CurrentUser() user: AuthenticatedPrincipal) {
+    return this.settingsService.exportMyData(user.tenantId, user.userId);
+  }
+
   @Get('sessions')
   @RequirePermissions(PERMISSIONS.SETTINGS_READ)
   @ApiOperation({ summary: 'List your own active sessions' })

@@ -36,4 +36,7 @@ export const settingsApi = {
     apiClient
       .post<MfaVerifyResponse>('/settings/mfa/backup-codes/regenerate', { password })
       .then((r) => r.data),
+
+  exportMyData: () =>
+    apiClient.get('/settings/data-export').then((r) => r.data),
 };

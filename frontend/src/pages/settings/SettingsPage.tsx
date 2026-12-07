@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
+  Download,
   KeyRound,
   Laptop,
   LogOut,
@@ -338,6 +339,46 @@ function NotificationsCard({
   );
 }
 
+function DataExportCard() {
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const mutation = useMutation({
+    mutationFn: settingsApi.exportMyData,
+    onSuccess: (data) => {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `my-data-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    },
+    onError: (error) => setErrorMessage(getApiErrorMessage(error)),
+  });
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold text-slate-900">Your data</h2>
+        <Button variant="secondary" size="sm" isLoading={mutation.isPending} onClick={() => mutation.mutate()}>
+          <Download className="size-4" />
+          Download my data
+        </Button>
+      </div>
+      <p className="mt-2 text-sm text-slate-500">
+        Download a complete, structured copy of everything held about you — profile, pay, leave, attendance and
+        document records — as a single file, in line with your right of access under Ghana's Data Protection Act,
+        2012 (Act 843).
+      </p>
+      {errorMessage && (
+        <div className="mt-3 rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-brand-error">{errorMessage}</div>
+      )}
+    </div>
+  );
+}
+
 export function SettingsPage() {
   const { data: settings, isLoading } = useQuery({
     queryKey: ['settings'],
@@ -409,6 +450,7 @@ export function SettingsPage() {
       <TwoFactorCard mfaEnabled={settings.mfaEnabled} />
       <SessionsCard />
       <NotificationsCard preferences={settings.notificationPreferences} />
+      <DataExportCard />
     </div>
   );
 }

@@ -414,4 +414,119 @@ export class SettingsService {
 
     return { success: true, backupCodes };
   }
+
+  /**
+   * A complete, structured dump of everything held about this one person —
+   * profile, pay, leave, attendance, documents — for the Data Protection
+   * Act, 2012 (Act 843) right-of-access/portability guarantee. Every query
+   * below is unconditionally scoped to the caller's own employeeId, the
+   * same pattern as the rest of this service; there is no admin variant.
+   */
+  async exportMyData(tenantId: string, userId: string) {
+    const user = await this.prisma.user.findFirstOrThrow({
+      where: { id: userId, tenantId },
+      select: { id: true, email: true, status: true, createdAt: true },
+    });
+
+    const employee = await this.prisma.employee.findFirst({
+      where: { userId, tenantId },
+      include: {
+        department: { select: { name: true } },
+        position: { select: { title: true } },
+        contact: true,
+        emergencyContacts: true,
+      },
+    });
+
+    await this.audit.record({
+      tenantId,
+      actorUserId: userId,
+      action: 'user.data_export_requested',
+      resourceType: 'User',
+      resourceId: userId,
+    });
+
+    if (!employee) {
+      // An account with no linked employee record (rare — e.g. a platform
+      // login with no HR profile) still gets its own account-level data.
+      return { exportedAt: new Date().toISOString(), account: user, employee: null };
+    }
+
+    const employeeId = employee.id;
+    const [
+      leaveBalances,
+      leaveRequests,
+      attendanceRecords,
+      overtimeRecords,
+      compensations,
+      payslips,
+      documents,
+    ] = await Promise.all([
+      this.prisma.leaveBalance.findMany({
+        where: { employeeId },
+        include: { leaveType: { select: { name: true } } },
+      }),
+      this.prisma.leaveRequest.findMany({
+        where: { employeeId },
+        orderBy: { startDate: 'desc' },
+        include: { leaveType: { select: { name: true } } },
+      }),
+      this.prisma.attendanceRecord.findMany({
+        where: { employeeId },
+        orderBy: { date: 'desc' },
+      }),
+      this.prisma.overtimeRecord.findMany({
+        where: { employeeId },
+        orderBy: { date: 'desc' },
+      }),
+      this.prisma.employeeCompensation.findMany({
+        where: { employeeId },
+        orderBy: { effectiveFrom: 'desc' },
+      }),
+      this.prisma.payslip.findMany({
+        where: { employeeId },
+        orderBy: { issuedAt: 'desc' },
+      }),
+      this.prisma.employeeDocument.findMany({
+        where: { employeeId, deletedAt: null },
+        select: {
+          id: true,
+          type: true,
+          fileName: true,
+          mimeType: true,
+          sizeBytes: true,
+          uploadedAt: true,
+          expiryDate: true,
+        },
+      }),
+    ]);
+
+    return {
+      exportedAt: new Date().toISOString(),
+      account: user,
+      employee: {
+        employeeCode: employee.employeeCode,
+        firstName: employee.firstName,
+        lastName: employee.lastName,
+        email: employee.email,
+        phone: employee.phone,
+        dateOfBirth: employee.dateOfBirth,
+        gender: employee.gender,
+        department: employee.department?.name ?? null,
+        position: employee.position?.title ?? null,
+        employmentType: employee.employmentType,
+        employmentStatus: employee.employmentStatus,
+        startDate: employee.startDate,
+        endDate: employee.endDate,
+        contact: employee.contact,
+        emergencyContacts: employee.emergencyContacts,
+      },
+      pay: { compensations, payslips },
+      leave: { balances: leaveBalances, requests: leaveRequests },
+      attendance: { records: attendanceRecords, overtime: overtimeRecords },
+      // Binary file contents stay in document storage — listed here by
+      // metadata only, same disclosure a records request gets today.
+      documents,
+    };
+  }
 }
