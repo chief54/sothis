@@ -12,6 +12,8 @@ export interface OrganizationProfile {
   name: string;
   code: string;
   isActive: boolean;
+  archivedAt: string | null;
+  archiveReason: string | null;
   timezone: string;
   logoUrl: string | null;
   createdAt: string;
@@ -33,4 +35,9 @@ export interface UpdateOrganizationInput {
   lockoutMaxAttempts?: number;
   lockoutDurationMinutes?: number;
   refreshTokenTtlDays?: number;
+}
+
+export interface ArchiveOrganizationInput {
+  password: string;
+  reason?: string;
 }

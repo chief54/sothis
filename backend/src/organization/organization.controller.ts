@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { OrganizationService } from './organization.service';
 import { UpdateOrganizationDto } from './dto/update-organization.dto';
+import { ArchiveOrganizationDto } from './dto/archive-organization.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
@@ -36,6 +37,20 @@ export class OrganizationController {
       tenantId: user.tenantId,
       dto,
       actorUserId: user.userId,
+    });
+  }
+
+  @Post('archive')
+  @RequirePermissions(PERMISSIONS.ORGANIZATION_MANAGE)
+  @ApiOperation({
+    summary:
+      'Archive the organization (exit/offboarding): deactivates it and signs everyone out, keeping all data intact',
+  })
+  archive(@Body() dto: ArchiveOrganizationDto, @CurrentUser() user: AuthenticatedPrincipal) {
+    return this.organizationService.archive({
+      tenantId: user.tenantId,
+      actorUserId: user.userId,
+      dto,
     });
   }
 }

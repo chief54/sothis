@@ -37,6 +37,13 @@ model Tenant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Organization exit: set together with isActive=false. Data is kept —
+  // never purged — so it stays intact and auditable after an org leaves;
+  // see OrganizationService.archive().
+  archivedAt       DateTime?
+  archivedByUserId String?
+  archiveReason    String?
+
   // Per-tenant security policy (Admin Console > Organization Settings).
   // Defaults match the platform-wide defaults previously hardcoded in
   // src/config/configuration.ts, so adding these columns changes nothing

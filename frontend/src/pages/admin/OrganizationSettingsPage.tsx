@@ -1,16 +1,26 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Users, Building2, UserCheck, MailPlus, ShieldCheck } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Users, Building2, UserCheck, MailPlus, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { KpiCard } from '@/components/ui/KpiCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Modal } from '@/components/ui/Modal';
 import { organizationApi } from '@/lib/organization-api';
 import { getApiErrorMessage } from '@/lib/api-client';
 import { ROLE_LABELS } from '@/lib/nav-config';
+import { useAuthStore } from '@/stores/auth-store';
+
+const archiveSchema = z.object({
+  password: z.string().min(1, 'Password is required'),
+  reason: z.string().trim().max(500).optional(),
+});
+
+type ArchiveFormValues = z.infer<typeof archiveSchema>;
 
 const schema = z.object({
   name: z.string().trim().min(1, 'Organization name is required').max(200),
@@ -31,6 +41,9 @@ type SecurityFormValues = z.infer<typeof securitySchema>;
 
 export function OrganizationSettingsPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const clearSession = useAuthStore((s) => s.clearSession);
+  const [showArchiveModal, setShowArchiveModal] = useState(false);
   const { data: org, isLoading } = useQuery({ queryKey: ['organization'], queryFn: organizationApi.get });
 
   const {
@@ -89,6 +102,32 @@ export function OrganizationSettingsPage() {
     },
     onError: (error) => setSecurityError('root', { message: getApiErrorMessage(error) }),
   });
+
+  const {
+    register: registerArchive,
+    handleSubmit: handleArchiveSubmit,
+    reset: resetArchive,
+    formState: { errors: archiveErrors, isSubmitting: isArchiveSubmitting },
+    setError: setArchiveError,
+  } = useForm<ArchiveFormValues>({
+    resolver: zodResolver(archiveSchema),
+    defaultValues: { password: '', reason: '' },
+  });
+
+  const archiveMutation = useMutation({
+    mutationFn: (values: ArchiveFormValues) =>
+      organizationApi.archive({ password: values.password, reason: values.reason || undefined }),
+    onSuccess: () => {
+      clearSession();
+      navigate('/login', { replace: true });
+    },
+    onError: (error) => setArchiveError('root', { message: getApiErrorMessage(error) }),
+  });
+
+  const closeArchiveModal = () => {
+    setShowArchiveModal(false);
+    resetArchive({ password: '', reason: '' });
+  };
 
   if (isLoading || !org) {
     return <p className="text-slate-400">Loading…</p>;
@@ -214,6 +253,77 @@ export function OrganizationSettingsPage() {
           </div>
         </form>
       </div>
+
+      <div className="rounded-xl border border-red-200 bg-red-50/50 p-6 shadow-sm">
+        <div className="flex items-center gap-2">
+          <AlertTriangle className="size-4.5 text-brand-error" />
+          <h2 className="text-base font-semibold text-slate-900">Danger zone</h2>
+        </div>
+        <p className="mt-1 text-sm text-slate-500">
+          Archiving this organization immediately deactivates it, signs out every user, and preserves all
+          historical records (employees, payroll, leave, attendance, documents) in a read-only, auditable state.
+          This is not permanent deletion and can only be reversed by a platform administrator.
+        </p>
+        <div className="mt-4 flex justify-end">
+          <Button type="button" variant="danger" onClick={() => setShowArchiveModal(true)}>
+            Archive organization
+          </Button>
+        </div>
+      </div>
+
+      <Modal
+        open={showArchiveModal}
+        onClose={closeArchiveModal}
+        title="Archive organization"
+        description="This will deactivate the organization and sign out everyone immediately. Historical data is kept, not deleted."
+        size="sm"
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={closeArchiveModal}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="archive-organization-form"
+              variant="danger"
+              isLoading={isArchiveSubmitting || archiveMutation.isPending}
+            >
+              Confirm archive
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="archive-organization-form"
+          className="flex flex-col gap-4"
+          onSubmit={handleArchiveSubmit((values) => archiveMutation.mutate(values))}
+        >
+          {archiveErrors.root && (
+            <div className="rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-brand-error">
+              {archiveErrors.root.message}
+            </div>
+          )}
+          <Input
+            type="password"
+            label="Confirm your password"
+            autoComplete="current-password"
+            {...registerArchive('password')}
+            error={archiveErrors.password?.message}
+          />
+          <div className="flex flex-col gap-1.5">
+            <label className="text-sm font-medium text-slate-700">Reason (optional)</label>
+            <textarea
+              rows={3}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
+              placeholder="e.g. Organization no longer active"
+              {...registerArchive('reason')}
+            />
+            {archiveErrors.reason?.message && (
+              <p className="text-sm text-brand-error">{archiveErrors.reason.message}</p>
+            )}
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -29,7 +29,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   /**
    * Re-checks the user's live status on every request rather than trusting
    * the JWT alone, so a disabled/locked account loses access immediately
-   * instead of waiting out the access token's TTL.
+   * instead of waiting out the access token's TTL. Also re-checks the
+   * tenant itself: an org that archives on exit (see
+   * OrganizationService.archive()) revokes refresh tokens, but a still-live
+   * access token would otherwise keep working until it expires — checking
+   * tenant.isActive here closes that gap the same way user.status does.
    */
   async validate(payload: AccessTokenPayload): Promise<AuthenticatedPrincipal> {
     const user = await this.prisma.user.findUnique({
@@ -40,6 +44,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         email: true,
         status: true,
         employee: { select: { id: true } },
+        tenant: { select: { isActive: true } },
       },
     });
 
@@ -48,6 +53,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
     if (user.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException('Account is not active');
+    }
+    if (!user.tenant.isActive) {
+      throw new UnauthorizedException('Organization is not active');
     }
 
     return {
