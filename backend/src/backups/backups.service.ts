@@ -5,7 +5,7 @@ import { createReadStream, type ReadStream } from 'node:fs';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import * as path from 'node:path';
-import { put, del } from '@vercel/blob';
+import { put, del, get } from '@vercel/blob';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 
@@ -146,9 +146,12 @@ export class BackupsService implements OnModuleInit {
     if (!backup) throw new NotFoundException('Backup not found');
 
     if (backup.blobUrl) {
-      const res = await fetch(backup.blobUrl);
-      if (!res.ok || !res.body) throw new NotFoundException('Backup content is missing');
-      return { key: backup.key!, stream: Readable.fromWeb(res.body as never) };
+      // Blobs are stored private (access: 'private' in writeBlob) — a backup
+      // is a full HR/payroll export, so it must never be fetchable by a bare
+      // URL, only through this authorized, scope-checked route.
+      const result = await get(backup.blobUrl, { access: 'private', token: this.blobToken });
+      if (!result || !result.stream) throw new NotFoundException('Backup content is missing');
+      return { key: backup.key!, stream: Readable.fromWeb(result.stream as never) };
     }
 
     const full = this.resolveKey(backup.key!);
@@ -274,7 +277,9 @@ export class BackupsService implements OnModuleInit {
 
   private async writeBlob(key: string, buffer: Buffer): Promise<string> {
     const { url } = await put(key, buffer, {
-      access: 'public',
+      // Private: a backup is a full HR/payroll export, never safe to leave
+      // reachable by a bare URL — see the matching `get()` call in download().
+      access: 'private',
       contentType: 'application/json',
       token: this.blobToken,
       addRandomSuffix: true,

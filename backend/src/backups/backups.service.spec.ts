@@ -1,12 +1,13 @@
 import { EventEmitter } from 'node:events';
 import { createReadStream } from 'node:fs';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
-import { put, del } from '@vercel/blob';
+import { put, del, get } from '@vercel/blob';
 import { BackupsService } from './backups.service';
 
 jest.mock('@vercel/blob', () => ({
   put: jest.fn(),
   del: jest.fn().mockResolvedValue(undefined),
+  get: jest.fn(),
 }));
 jest.mock('node:fs/promises', () => ({
   ...jest.requireActual('node:fs/promises'),
@@ -187,18 +188,32 @@ describe('BackupsService.download', () => {
     expect(result.stream).toBe(fakeStream);
   });
 
-  it('fetches blob content by URL', async () => {
-    const { service, prisma } = setup();
+  it('fetches private blob content by URL using the blob token', async () => {
+    const { service, prisma } = setup({ blobToken: 'tok' });
     prisma.tenantBackup.findFirst.mockResolvedValue({
       key: 't1/b1.json',
       blobUrl: 'https://blob.example/t1/b1.json',
     });
-    const body = new ReadableStream();
-    global.fetch = jest.fn().mockResolvedValue({ ok: true, body }) as never;
+    const stream = new ReadableStream();
+    (get as jest.Mock).mockResolvedValue({ stream, blob: {} });
 
     const result = await service.download('t1', 'b1');
     expect(result.key).toBe('t1/b1.json');
-    expect(global.fetch).toHaveBeenCalledWith('https://blob.example/t1/b1.json');
+    expect(get).toHaveBeenCalledWith('https://blob.example/t1/b1.json', {
+      access: 'private',
+      token: 'tok',
+    });
+  });
+
+  it('rejects when the private blob is missing from storage', async () => {
+    const { service, prisma } = setup({ blobToken: 'tok' });
+    prisma.tenantBackup.findFirst.mockResolvedValue({
+      key: 't1/b1.json',
+      blobUrl: 'https://blob.example/t1/b1.json',
+    });
+    (get as jest.Mock).mockResolvedValue(null);
+
+    await expect(service.download('t1', 'b1')).rejects.toThrow('Backup content is missing');
   });
 });
 
