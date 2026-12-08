@@ -1,0 +1,1 @@
+This directory intentionally has no content — the API's vercel.json rewrite ("/(.*) -> /api") sends every request to the NestJS serverless function. It exists only so Vercel's static-build step has an output directory to find.
