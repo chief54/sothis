@@ -78,6 +78,7 @@ model Tenant {
   payrolls            Payroll[]
   payslips            Payslip[]
   payments            Payment[]
+  employeeBankAccounts  EmployeeBankAccount[]
   notifications       Notification[]
   notificationPrefs   NotificationPreference[]
   smartInsights       SmartInsight[]
@@ -464,6 +465,7 @@ model Employee {
   overtimeRecords    OvertimeRecord[]
   compensations      EmployeeCompensation[]
   payrolls           Payroll[]
+  bankAccount        EmployeeBankAccount?
 
   @@unique([tenantId, employeeCode])
   @@unique([tenantId, email])
@@ -751,6 +753,31 @@ model EmployeeCompensation {
   @@map("employee_compensations")
 }
 
+// Bank details for direct salary disbursement (Paystack transfers). Kept as
+// its own table rather than fields on Employee — this is sensitive payment
+// data, accessed only through the compensation-management permission, and
+// the Paystack recipient code is a one-time-created, cacheable reference we
+// never want to recreate on every payroll run.
+model EmployeeBankAccount {
+  id                    String   @id @default(uuid())
+  tenantId              String
+  employeeId            String   @unique
+  bankCode              String // Paystack bank code, e.g. "058" (GTBank Ghana)
+  bankName              String
+  accountNumber         String
+  accountName           String // name Paystack resolved for this account — shown back for the user to confirm before saving, catches typos
+  paystackRecipientCode String? // cached once a transfer recipient is created; cleared if the account details change
+  createdById           String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("employee_bank_accounts")
+}
+
 enum PayrollStatus {
   DRAFT
   CALCULATED
@@ -893,12 +920,13 @@ model Payment {
   id        String        @id @default(uuid())
   tenantId  String
   payrollId String
-  amount    Decimal       @db.Decimal(14, 2)
-  method    PaymentMethod
-  reference String?
-  status    PaymentStatus @default(PENDING)
-  paidAt    DateTime?
-  createdAt DateTime      @default(now())
+  amount        Decimal       @db.Decimal(14, 2)
+  method        PaymentMethod
+  reference     String?
+  status        PaymentStatus @default(PENDING)
+  failureReason String? // populated from a Paystack transfer.failed/transfer.reversed webhook
+  paidAt        DateTime?
+  createdAt     DateTime      @default(now())
 
   tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   payroll Payroll @relation(fields: [payrollId], references: [id], onDelete: Cascade)

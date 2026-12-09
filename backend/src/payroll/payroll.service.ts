@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { IntelligenceService } from '../intelligence/intelligence.service';
+import { PaystackService } from '../payments/paystack.service';
 import { CreatePayrollPeriodDto } from './dto/create-payroll-period.dto';
 import { MarkPaidDto } from './dto/mark-paid.dto';
 
@@ -50,6 +51,7 @@ export class PayrollService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly intelligence: IntelligenceService,
+    private readonly paystack: PaystackService,
   ) {}
 
   async listPeriods(tenantId: string) {
@@ -529,6 +531,120 @@ export class PayrollService {
     }
 
     return updated;
+  }
+
+  /**
+   * Direct bulk salary disbursement via Paystack transfers. Submits one
+   * transfer per APPROVED payroll record whose employee has a bank account
+   * on file — anyone without one is skipped and reported back rather than
+   * failing the whole batch.
+   *
+   * This only *submits* the transfers. A disbursed Payment starts PENDING
+   * and only becomes COMPLETED once Paystack's transfer.success webhook
+   * arrives (see PaystackWebhookService) — actual bank settlement is
+   * asynchronous, so the payroll record itself does not flip to PAID here.
+   */
+  async disbursePeriod(params: { tenantId: string; periodId: string; actorUserId: string }) {
+    const { tenantId, periodId, actorUserId } = params;
+
+    const period = await this.prisma.payrollPeriod.findFirst({ where: { id: periodId, tenantId } });
+    if (!period) throw new NotFoundException('Payroll period not found');
+
+    const approved = await this.prisma.payroll.findMany({
+      where: { tenantId, payrollPeriodId: periodId, status: 'APPROVED' },
+      include: { employee: { include: { bankAccount: true } } },
+    });
+
+    if (approved.length === 0) {
+      throw new BadRequestException('No approved payroll records to disburse in this period.');
+    }
+
+    const skippedNoBankAccount: string[] = [];
+    const eligible = approved.filter((payroll) => {
+      if (!payroll.employee.bankAccount) {
+        skippedNoBankAccount.push(`${payroll.employee.firstName} ${payroll.employee.lastName}`);
+        return false;
+      }
+      return true;
+    });
+
+    if (eligible.length === 0) {
+      throw new BadRequestException(
+        'None of the approved employees in this period have a bank account on file.',
+      );
+    }
+
+    // Create a Paystack transfer recipient for anyone who doesn't have one
+    // cached yet (first disbursement, or bank details changed since).
+    for (const payroll of eligible) {
+      const account = payroll.employee.bankAccount!;
+      if (!account.paystackRecipientCode) {
+        const recipientCode = await this.paystack.createTransferRecipient({
+          name: account.accountName,
+          accountNumber: account.accountNumber,
+          bankCode: account.bankCode,
+        });
+        await this.prisma.employeeBankAccount.update({
+          where: { id: account.id },
+          data: { paystackRecipientCode: recipientCode },
+        });
+        account.paystackRecipientCode = recipientCode;
+      }
+    }
+
+    const referenceByPayrollId = new Map<string, string>();
+    const transfers = eligible.map((payroll) => {
+      // Timestamped so retrying a previously-failed disbursement for the
+      // same payroll record gets its own reference rather than colliding
+      // with (or being confused for) the earlier attempt.
+      const reference = `payroll-${payroll.id}-${Date.now()}`;
+      referenceByPayrollId.set(payroll.id, reference);
+      return {
+        amount: Number(payroll.netPay),
+        recipientCode: payroll.employee.bankAccount!.paystackRecipientCode!,
+        reference,
+        reason: `Salary payment - ${period.name}`,
+      };
+    });
+
+    const results = await this.paystack.initiateBulkTransfer(transfers);
+    const resultByReference = new Map(results.map((r) => [r.reference, r]));
+
+    let queued = 0;
+    let failedToQueue = 0;
+
+    await this.prisma.$transaction(
+      eligible.map((payroll) => {
+        const reference = referenceByPayrollId.get(payroll.id)!;
+        const result = resultByReference.get(reference);
+        const succeeded = !!result && result.status !== 'failed';
+        if (succeeded) queued++;
+        else failedToQueue++;
+
+        return this.prisma.payment.create({
+          data: {
+            tenantId,
+            payrollId: payroll.id,
+            amount: payroll.netPay,
+            method: 'BANK_TRANSFER',
+            reference,
+            status: succeeded ? 'PENDING' : 'FAILED',
+            failureReason: succeeded ? null : 'Paystack rejected the transfer at submission time',
+          },
+        });
+      }),
+    );
+
+    await this.audit.record({
+      tenantId,
+      actorUserId,
+      action: 'payroll.disbursement.initiated',
+      resourceType: 'PayrollPeriod',
+      resourceId: periodId,
+      metadata: { requested: approved.length, queued, failedToQueue, skippedNoBankAccount },
+    });
+
+    return { requested: approved.length, queued, failedToQueue, skippedNoBankAccount };
   }
 
   // ---- Payslips -----------------------------------------------------

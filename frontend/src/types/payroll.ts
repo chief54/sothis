@@ -81,6 +81,7 @@ export interface Payment {
   method: PaymentMethod;
   reference: string | null;
   status: PaymentStatus;
+  failureReason: string | null;
   paidAt: string | null;
   createdAt: string;
   payroll?: {

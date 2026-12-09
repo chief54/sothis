@@ -76,6 +76,17 @@ export class PayrollController {
     return this.payrollService.markPaid({ tenantId: user.tenantId, id, dto, actorUserId: user.userId });
   }
 
+  @Post('payroll/periods/:id/disburse')
+  @RequirePermissions(PERMISSIONS.PAYROLL_DISBURSE)
+  @ApiOperation({
+    summary: 'Direct bulk salary disbursement via Paystack transfers',
+    description:
+      'Submits one transfer per APPROVED payroll record with a bank account on file. Employees missing one are skipped and reported back, not treated as a fatal error.',
+  })
+  disbursePeriod(@Param('id') id: string, @CurrentUser() user: AuthenticatedPrincipal) {
+    return this.payrollService.disbursePeriod({ tenantId: user.tenantId, periodId: id, actorUserId: user.userId });
+  }
+
   @Get('payments')
   @RequirePermissions(PERMISSIONS.PAYROLL_READ)
   listPayments(@Query() query: QueryPaymentsDto, @CurrentUser() user: AuthenticatedPrincipal) {

@@ -16,6 +16,10 @@ import { SanitizePipe } from './common/pipes/sanitize.pipe';
 export async function createApp(): Promise<INestApplication> {
   const app = await NestFactory.create(AppModule, {
     logger: ['error', 'warn', 'log'],
+    // Needed so PaystackWebhookController can verify Paystack's HMAC
+    // signature against the exact bytes it signed — JSON.stringify(parsed
+    // body) is not guaranteed to reproduce that byte-for-byte.
+    rawBody: true,
   });
   const config = app.get(ConfigService);
 

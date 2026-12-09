@@ -52,6 +52,7 @@ export const PERMISSIONS = {
   PAYROLL_PROCESS: 'payroll.process',
   PAYROLL_REVIEW: 'payroll.review',
   PAYROLL_APPROVE: 'payroll.approve',
+  PAYROLL_DISBURSE: 'payroll.disburse',
   PAYSLIP_READ: 'payslip.read',
   COMPENSATION_MANAGE: 'compensation.manage',
 
@@ -120,6 +121,7 @@ export const PERMISSION_CATALOG: Array<{
   { code: PERMISSIONS.PAYROLL_PROCESS, module: 'payroll', description: 'Run payroll calculations' },
   { code: PERMISSIONS.PAYROLL_REVIEW, module: 'payroll', description: 'Review calculated payroll' },
   { code: PERMISSIONS.PAYROLL_APPROVE, module: 'payroll', description: 'Approve payroll for payment' },
+  { code: PERMISSIONS.PAYROLL_DISBURSE, module: 'payroll', description: 'Disburse approved payroll via direct bulk bank transfer' },
   { code: PERMISSIONS.PAYSLIP_READ, module: 'payroll', description: 'View payslips' },
   { code: PERMISSIONS.COMPENSATION_MANAGE, module: 'payroll', description: 'Manage salary structures/compensation' },
 

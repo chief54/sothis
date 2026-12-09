@@ -39,4 +39,11 @@ export const payrollApi = {
     apiClient.get<PaginatedResult<Payslip>>('/payslips', { params: query }).then((r) => r.data),
 
   getPayslip: (id: string) => apiClient.get<Payslip>(`/payslips/${id}`).then((r) => r.data),
+
+  disbursePeriod: (id: string) =>
+    apiClient
+      .post<{ requested: number; queued: number; failedToQueue: number; skippedNoBankAccount: string[] }>(
+        `/payroll/periods/${id}/disburse`,
+      )
+      .then((r) => r.data),
 };

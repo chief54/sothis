@@ -61,4 +61,11 @@ export default () => ({
     // Unset in local dev -> BackupsService falls back to local disk.
     blobToken: process.env.BLOB_READ_WRITE_TOKEN ?? '',
   },
+
+  paystack: {
+    // Secret key for Paystack's Transfers API (bulk salary disbursement).
+    // Unset -> PaystackService refuses to call out, rather than silently
+    // no-op'ing a money-movement request.
+    secretKey: process.env.PAYSTACK_SECRET_KEY ?? '',
+  },
 });

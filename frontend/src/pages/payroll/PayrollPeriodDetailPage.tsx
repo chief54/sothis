@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, PlayCircle, Check, Banknote } from 'lucide-react';
+import { ArrowLeft, PlayCircle, Check, Banknote, Send } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Table, type Column } from '@/components/ui/Table';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useAuthStore } from '@/stores/auth-store';
 import { payrollApi } from '@/lib/payroll-api';
 import { getApiErrorMessage } from '@/lib/api-client';
-import { canApprovePayroll, canProcessPayroll, canReviewPayroll } from '@/lib/ui-permissions';
+import { canApprovePayroll, canDisbursePayroll, canProcessPayroll, canReviewPayroll } from '@/lib/ui-permissions';
 import { PAYROLL_STATUS_LABELS, PAYROLL_STATUS_TONE } from '@/lib/org-labels';
 import type { PayrollListItem } from '@/types/payroll';
 import { MarkPaidModal } from './MarkPaidModal';
+import { DisburseModal } from './DisburseModal';
 
 function money(v: string) {
   return Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -24,9 +25,11 @@ export function PayrollPeriodDetailPage() {
   const canProcess = canProcessPayroll(roles);
   const canReview = canReviewPayroll(roles);
   const canApprove = canApprovePayroll(roles);
+  const canDisburse = canDisbursePayroll(roles);
   const queryClient = useQueryClient();
 
   const [markPaidFor, setMarkPaidFor] = useState<string | null>(null);
+  const [disburseOpen, setDisburseOpen] = useState(false);
 
   const { data: period, isLoading } = useQuery({
     queryKey: ['payroll', 'period', id],
@@ -64,6 +67,8 @@ export function PayrollPeriodDetailPage() {
       </div>
     );
   }
+
+  const approvedCount = period.payrolls.filter((p) => p.status === 'APPROVED').length;
 
   const columns: Column<PayrollListItem>[] = [
     {
@@ -136,11 +141,18 @@ export function PayrollPeriodDetailPage() {
             {period.payrolls.length} employee{period.payrolls.length === 1 ? '' : 's'}
           </p>
         </div>
-        {canProcess && period.status === 'DRAFT' && (
-          <Button isLoading={processMutation.isPending} onClick={() => processMutation.mutate()}>
-            <PlayCircle className="size-4" /> Process payroll
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {canProcess && period.status === 'DRAFT' && (
+            <Button isLoading={processMutation.isPending} onClick={() => processMutation.mutate()}>
+              <PlayCircle className="size-4" /> Process payroll
+            </Button>
+          )}
+          {canDisburse && approvedCount > 0 && (
+            <Button variant="secondary" onClick={() => setDisburseOpen(true)}>
+              <Send className="size-4" /> Disburse via Paystack
+            </Button>
+          )}
+        </div>
       </div>
 
       {anyMutationError && (
@@ -163,6 +175,13 @@ export function PayrollPeriodDetailPage() {
         onClose={() => setMarkPaidFor(null)}
         payrollId={markPaidFor}
         periodId={id!}
+      />
+
+      <DisburseModal
+        open={disburseOpen}
+        onClose={() => setDisburseOpen(false)}
+        periodId={id!}
+        approvedCount={approvedCount}
       />
     </div>
   );

@@ -42,4 +42,10 @@ export const envValidationSchema = Joi.object({
   // Vercel Blob read/write token. When unset, backups fall back to local
   // disk (dev only) — see BackupsService.
   BLOB_READ_WRITE_TOKEN: Joi.string().allow('').optional(),
+
+  // Paystack secret key (Transfers API). Required only when a tenant
+  // actually tries to disburse payroll via Paystack — PaystackService
+  // fails closed with a clear error if this is unset at call time, rather
+  // than failing app startup when the feature may simply be unused.
+  PAYSTACK_SECRET_KEY: Joi.string().allow('').optional(),
 });

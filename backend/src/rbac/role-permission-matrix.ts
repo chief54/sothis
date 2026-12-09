@@ -94,6 +94,7 @@ export const ROLE_PERMISSION_MATRIX: Record<
     { permission: P.PAYROLL_PROCESS, scope: 'TENANT' },
     { permission: P.PAYROLL_REVIEW, scope: 'TENANT' },
     { permission: P.PAYROLL_APPROVE, scope: 'TENANT' },
+    { permission: P.PAYROLL_DISBURSE, scope: 'TENANT' },
     { permission: P.PAYSLIP_READ, scope: 'TENANT' },
     { permission: P.REPORT_READ, scope: 'TENANT' },
     { permission: P.REPORT_EXPORT, scope: 'TENANT' },

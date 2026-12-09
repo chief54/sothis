@@ -17,6 +17,7 @@ import {
 import { EmployeeFormModal } from './EmployeeFormModal';
 import { EmployeeDocumentsPanel } from './EmployeeDocumentsPanel';
 import { CompensationPanel } from './CompensationPanel';
+import { BankAccountPanel } from './BankAccountPanel';
 
 type TabKey = 'overview' | 'contact' | 'emergency' | 'documents' | 'compensation';
 
@@ -171,7 +172,12 @@ export function EmployeeProfilePage() {
 
         {tab === 'documents' && <EmployeeDocumentsPanel employeeId={employee.id} />}
 
-        {tab === 'compensation' && canSeeCompensation && <CompensationPanel employeeId={employee.id} />}
+        {tab === 'compensation' && canSeeCompensation && (
+          <div className="flex flex-col gap-6">
+            <CompensationPanel employeeId={employee.id} />
+            <BankAccountPanel employeeId={employee.id} />
+          </div>
+        )}
       </div>
 
       <EmployeeFormModal open={showEdit} onClose={() => setShowEdit(false)} employee={employee} />

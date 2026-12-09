@@ -28,6 +28,7 @@ import { RolesModule } from './roles/roles.module';
 import { OrganizationModule } from './organization/organization.module';
 import { SettingsModule } from './settings/settings.module';
 import { BackupsModule } from './backups/backups.module';
+import { PaymentsModule } from './payments/payments.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -75,6 +76,7 @@ import { AppService } from './app.service';
     OrganizationModule,
     SettingsModule,
     BackupsModule,
+    PaymentsModule,
   ],
   controllers: [AppController],
   providers: [

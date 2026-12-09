@@ -66,6 +66,10 @@ export function canApprovePayroll(roles: RoleCode[]): boolean {
   return roles.includes('FINANCE');
 }
 
+export function canDisbursePayroll(roles: RoleCode[]): boolean {
+  return roles.includes('FINANCE');
+}
+
 export function canManagePlatformUsers(roles: RoleCode[]): boolean {
   return roles.includes('ADMIN');
 }
