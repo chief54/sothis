@@ -168,4 +168,33 @@ export class OrganizationService {
 
     return this.getProfile(tenantId);
   }
+
+  /**
+   * Reactivates an archived organization. Platform-operator-only (see
+   * PlatformAdminGuard): once archived, the tenant's own users can't log
+   * back in to self-service this (AuthService.login and JwtStrategy both
+   * refuse an inactive tenant, by design — that's what "archived" means),
+   * so there is deliberately no tenant-scoped endpoint for this.
+   */
+  async unarchiveByCode(code: string) {
+    const tenant = await this.prisma.tenant.findUnique({ where: { code: code.trim().toUpperCase() } });
+    if (!tenant) throw new NotFoundException('Organization not found');
+    if (tenant.isActive) throw new BadRequestException('Organization is not archived');
+
+    const updated = await this.prisma.tenant.update({
+      where: { id: tenant.id },
+      data: { isActive: true, archivedAt: null, archivedByUserId: null, archiveReason: null },
+    });
+
+    await this.audit.record({
+      tenantId: tenant.id,
+      actorUserId: null,
+      action: 'organization.unarchived',
+      resourceType: 'Tenant',
+      resourceId: tenant.id,
+      metadata: {},
+    });
+
+    return { id: updated.id, code: updated.code, name: updated.name, isActive: updated.isActive };
+  }
 }

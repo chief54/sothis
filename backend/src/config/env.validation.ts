@@ -39,6 +39,10 @@ export const envValidationSchema = Joi.object({
   // to trigger the nightly backup run. Required only in production — see
   // CronGuard, which fails closed (401) if this is unset.
   CRON_SECRET: Joi.string().allow('').optional(),
+  // Shared secret for platform-operator actions (e.g. reactivating an
+  // archived tenant) that must work even when no tenant user can log in.
+  // Required only in production — see PlatformAdminGuard.
+  PLATFORM_ADMIN_SECRET: Joi.string().allow('').optional(),
   // Vercel Blob read/write token. When unset, backups fall back to local
   // disk (dev only) — see BackupsService.
   BLOB_READ_WRITE_TOKEN: Joi.string().allow('').optional(),

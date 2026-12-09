@@ -57,6 +57,12 @@ export default () => ({
   // <...>` to trigger the nightly backup run — see CronGuard.
   cronSecret: process.env.CRON_SECRET ?? '',
 
+  // Shared secret for platform-level operator actions that must work even
+  // against an archived (exited) tenant — e.g. reactivating one. Deliberately
+  // separate from cronSecret (least privilege: a leaked cron secret should
+  // never be able to reactivate a tenant) — see PlatformAdminGuard.
+  platformAdminSecret: process.env.PLATFORM_ADMIN_SECRET ?? '',
+
   storage: {
     // Unset in local dev -> BackupsService falls back to local disk.
     blobToken: process.env.BLOB_READ_WRITE_TOKEN ?? '',
