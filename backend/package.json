@@ -30,7 +30,8 @@
     "seed": "ts-node -r tsconfig-paths/register prisma/seed.ts"
   },
   "overrides": {
-    "@scure/base": "1.2.6"
+    "@scure/base": "1.2.6",
+    "@noble/hashes": "1.8.2"
   },
   "dependencies": {
     "@nestjs/common": "^10.0.0",
